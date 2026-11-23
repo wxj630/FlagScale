@@ -76,6 +76,29 @@ python tools/modelscope_parallel_download.py BAAI/bge-m3-unsupervised \
 | **LCQMC**（BGE 继续预训练） | `C-MTEB/LCQMC` | 1.2 G | `/flagos-retrieval-datasets/lcqmc` |
 | **Flickr30K**（CLIP 继续预训练） | `lmms-lab/Flickr30K` | 4.4 G | `/flagos-retrieval-datasets/flickr30k` |
 | **MS MARCO**（reranker 继续预训练） | `mteb/MSMARCO` | 3.4 G | `/flagos-retrieval-datasets/msmarco` |
+| **LAION CC12M**（CLIP 预训练，替代 WIT） | `laion/conceptual-captions-12m-webdataset` | **109.8 G** | `/flagos-retrieval-datasets/laion-cc12m/data` |
+
+> **LAION CC12M 说明**（2026-11-23 加入）
+>
+> | 项 | 值 |
+> |---|---|
+> | 规模 | **1200 万图文对**，97 个 `.tar` 分片（每个约 1.1 GB）|
+> | 格式 | **WebDataset**（`data/NNNNN.tar`，内含 jpg + txt 成对成员）|
+> | **不要解压** | `ClipTarDataset` 直接流式读 tar；解压只会多占 110 GB 且更慢 |
+> | 替代什么 | CLIP 论文的 **WIT 4 亿对**（未公开、连 URL 清单都没有）|
+> | **差距** | **CC12M 只有 WIT 的 3%**（1200 万 vs 4 亿）|
+>
+> ⚠️ 用 CC12M 预训练出的 CLIP，**零样本指标不能和论文的 58.4% 对标**。
+> 论文 WIT 是 4 亿对且由 OpenAI 自建；CC12M 是公开可得的最大替代之一。
+> 结果只能声称"链路可跑通 + 跨平台一致"。
+>
+> ```bash
+> python tools/modelscope_parallel_download.py \
+>     laion/conceptual-captions-12m-webdataset \
+>     --kind datasets --dest /flagos-retrieval-datasets/laion-cc12m --workers 12
+> ```
+>
+> 97 个分片可做**文件级并发**，实测 **~36 MB/s**，远快于单文件顺序下载。
 
 ```bash
 # 批量（推荐，含排队与重试）
