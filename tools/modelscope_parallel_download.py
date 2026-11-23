@@ -24,12 +24,22 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-API = "https://www.modelscope.cn/api/v1/datasets/{repo}/repo/tree?Revision=master&Recursive=true"
-FILE = "https://www.modelscope.cn/api/v1/datasets/{repo}/repo?Revision=master&FilePath={path}"
+# `repo` here is a ModelScope id. Datasets and models differ in MORE than the
+# "datasets"/"models" segment: the listing endpoint is /repo/tree for datasets but
+# /repo/files for models (verified 2026-11-23 -- /repo/tree returns 404 for a
+# model, /repo/files returns 405 for a dataset). The file-body endpoint is the
+# same for both. Both responses expose Data.Files, so only the URL changes.
+API = "https://www.modelscope.cn/api/v1/{kind}/{repo}/repo/{listing}?Revision=master&Recursive=true"
+FILE = "https://www.modelscope.cn/api/v1/{kind}/{repo}/repo?Revision=master&FilePath={path}"
+
+KIND_DATASET = "datasets"
+KIND_MODEL = "models"
+_kind = KIND_DATASET
+_listing = "tree"
 
 
 def list_files(repo: str) -> list[dict]:
-    """List a dataset's files via ``curl``, retrying a flaky endpoint.
+    """List a dataset's or model's files via ``curl``, retrying a flaky endpoint.
 
     Deliberately not ``urllib``: inside the PPU container every python-side TLS
     read to modelscope timed out ("The read operation timed out" from ssl.py)
@@ -43,7 +53,7 @@ def list_files(repo: str) -> list[dict]:
     reliable, it is only this metadata call that misbehaves.
     """
 
-    url = API.format(repo=repo)
+    url = API.format(kind=_kind, repo=repo, listing=_listing)
     last_error = "no attempt made"
     for attempt in range(5):
         try:
@@ -99,7 +109,7 @@ def fetch(repo: str, path: str, size: int, dest: Path) -> tuple[str, bool, str]:
         "--max-time", "900",
         "-C", "-",
         "-o", str(target),
-        FILE.format(repo=repo, path=path),
+        FILE.format(kind=_kind, repo=repo, path=path),
     ]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=960)
@@ -116,11 +126,21 @@ def fetch(repo: str, path: str, size: int, dest: Path) -> tuple[str, bool, str]:
 
 
 def main() -> None:
+    global _kind, _listing
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo")
     parser.add_argument("--dest", required=True)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument(
+        "--kind",
+        choices=[KIND_DATASET, KIND_MODEL],
+        default=KIND_DATASET,
+        help="ModelScope API family; models live under /api/v1/models/<id>",
+    )
     args = parser.parse_args()
+    _kind = args.kind
+    _listing = "files" if _kind == KIND_MODEL else "tree"
 
     files = list_files(args.repo)
     total = sum(entry.get("Size") or 0 for entry in files)
