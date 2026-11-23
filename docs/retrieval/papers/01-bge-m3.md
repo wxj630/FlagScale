@@ -220,7 +220,7 @@ pred_scores, loss = self.mlm_loss(hiddens, decoder_labels)
 | 来源 | 语言 | 规模 | 可得性 |
 |---|---|---|---|
 | **MTP**（BGE 自建，title-body 等结构抽取）| EN, ZH | 291.1M | ❌ **内部数据，未公开** |
-| **S2ORC、Wikipedia** | EN | 48.3M | ⚠️ 语料公开，清洗流程未公开 |
+| **S2ORC、Wikipedia** | EN | 48.3M | ⚠️ 语料公开，**但配对/清洗规则未公开**（见下） |
 | **xP3、mC4、CC-News** | 多语 | 488.4M | ⚠️ 同上 |
 | **NLLB、CCMatrix**（平行句）| 跨语 | 391.3M | ✅ 公开 |
 | **CodeSearchNet** | 文本-代码 | 344.1K | ✅ 公开 |
@@ -232,6 +232,29 @@ pred_scores, loss = self.mlm_loss(hiddens, decoder_labels)
 > **长文本处理**：把全文切成 3 段、随机打乱顺序再拼接，**以 0.2% 概率**施加。
 > 动机是新闻类文本的开头常有摘要句，模型会只依赖开头建立相关性
 > （`main.tex:789-790`）。
+
+> ⚠️ **关键缺口：配对的识别规则与过滤标准，论文没有给出。**
+>
+> 翻完正文 §3.1 和附录 §A「Details of Datasets」→「Collected Data」，
+> 这一阶段的**全部可执行规则只有"段序打乱 + 0.2% 概率"这一条**。
+> 真正决定数据形态的东西全部缺失：
+>
+> | 缺失项 | 论文只说了什么 | 为什么复现不了 |
+> |---|---|---|
+> | **字段怎么配对** | 三个例子：title-body / title-abstract / instruction-output | 没有字段映射表。Wikipedia 有 infobox、S2ORC 有章节、CC-News 有 headline+dateline，**各语料结构差异极大**，怎么识别 title / body / abstract / instruction / output 无说明 |
+> | **正文怎么切** | 无 | 一篇 body 切成几个 passage？截断策略？ |
+> | **过滤标准** | "filtered to remove potential **bad contents** and **low-relevance** samples" | **两个词都没有定义**——什么算 bad、什么算 low-relevance、阈值多少 |
+> | **平行语料怎么用** | NLLB / CCMatrix 共 391.3M，称 "parallel sentences" | 源句和译文直接当 (a, b)？要不要按长度或对齐质量过滤？ |
+> | **各语料采样比例** | 只给合计（各来源规模见表） | 从不完整语料里抽多少、怎么抽，无说明 |
+> | **跨语料去重** | 无 | Wikipedia / mC4 / CC-News 有大量重叠，怎么处理未提 |
+>
+> **对比合成数据（41.4K，占 2.5%）**：论文给了**完整的 GPT-3.5 prompt 原文**
+> （`main.tex:794`）。而占 98% 的对比预训练数据，只给了三个词加一条段序规则。
+>
+> **所以这一阶段的准确表述是**：能拿到"论文用了哪些语料、每个多少条、
+> 以及一条段序打乱规则"，但**拿不到能从这些语料重新构造出 1.2B 对的方法**。
+> 自己写规则去抽属于「参照论文思路重做」，不是「复现论文数据」——
+> 结果只能声称链路对齐，不能声称数据对齐。
 
 #### 数据长什么样：**不是三元组，是 (text_a, text_b) 对**
 
